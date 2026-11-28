@@ -39,7 +39,6 @@ export function loadSfx(): void {
       if (clips.length) banks.set(event, new SoundBank({ clips, order: "sequence", bus: event === "uiBack" ? "interface" : "effects" }));
     });
   }
-  void renderAmbience().then((c) => { ambClip = c; }, (e: unknown) => console.warn(`audio: ${String(e)}`));
 }
 
 /** src/audio.js sfx.<event>(): the event's next variant (silent while its clips load). */
@@ -81,7 +80,17 @@ export function setAmbience(on: boolean): void {
 }
 
 /** Each frame once the mixer runs: the ambience loop. */
+let __bedsStarted = false;
+function startBeds(): void {
+  if (__bedsStarted) return;
+  __bedsStarted = true;
+  void (async () => {
+    void renderAmbience().then((c) => { ambClip = c; }, (e: unknown) => console.warn(`audio: ${String(e)}`));
+  })();
+}
+
 export function update(): void {
+  startBeds();
   if (context.state !== "running") return;
   if (!ambClip) return;
   if (wantAmbience && !ambVoice) {
