@@ -54,8 +54,34 @@ export const WORD_BANKS = {
 };
 
 // ---------------------------------------------------------------------------
-// Journey — 40 authored levels (explicit seeds; difficulty ramps)
+// Journey — 120 levels in twelve places (explicit seeds; difficulty ramps).
+// Levels 1–40 keep their original seeds, sizes and word counts.
 // ---------------------------------------------------------------------------
+
+export const JOURNEY_LEVELS = 120;
+export const PLACE_LEVELS = 10;
+
+// Each place moves the desk: a palette of its own (registered as the scene
+// theme `place-<key>`) and a name shown on the Journey and on arrival.
+export const PLACES = [
+  { key: 'harbor', name: 'Harbor Desk', paper: '#e9eef0', ink: '#1d3440', tile: '#d9e5e8', tileEdge: '#8fb0ba', accent: '#2a7a96', desk: '#4d4234', found: '#2e8b6e', marker: '#2a7a96' },
+  { key: 'orchard', name: 'Orchard Table', paper: '#f1ecd8', ink: '#2e2a18', tile: '#e6dfbd', tileEdge: '#b3a870', accent: '#b5533c', desk: '#5a4a2a', found: '#4f8a3a', marker: '#b5533c' },
+  { key: 'lighthouse', name: 'Lighthouse Study', paper: '#e4e9ee', ink: '#1a2838', tile: '#d3dde6', tileEdge: '#8499ad', accent: '#c4483a', desk: '#2d3a4a', found: '#3f8a6a', marker: '#c4483a' },
+  { key: 'mountain', name: 'Mountain Hut', paper: '#ece8e2', ink: '#2a2622', tile: '#ddd6cb', tileEdge: '#a69a88', accent: '#6a7f3a', desk: '#4a3a2c', found: '#3f7a4e', marker: '#6a7f3a' },
+  { key: 'train', name: 'Night Train', paper: '#2b2a36', ink: '#ecebe4', tile: '#383646', tileEdge: '#58566c', accent: '#e0a43c', desk: '#1a1722', found: '#72b48a', marker: '#e0a43c' },
+  { key: 'desert', name: 'Desert Inn', paper: '#f4e6d0', ink: '#3a2a1a', tile: '#ead5b4', tileEdge: '#c0a070', accent: '#c25a2a', desk: '#7a5230', found: '#4a8a5a', marker: '#c25a2a' },
+  { key: 'cabin', name: 'Snow Cabin', paper: '#eef2f6', ink: '#1f2d3d', tile: '#dde6ee', tileEdge: '#9bb0c4', accent: '#3a6fa8', desk: '#5b3f2c', found: '#2f8a68', marker: '#3a6fa8' },
+  { key: 'island', name: 'Island Hut', paper: '#f2efd9', ink: '#1f3a2a', tile: '#e4e6c4', tileEdge: '#a3b27a', accent: '#d2693a', desk: '#6a5a3a', found: '#2f9a6a', marker: '#d2693a' },
+  { key: 'library', name: 'Old Library', paper: '#efe4d3', ink: '#2e1f18', tile: '#e0cfb4', tileEdge: '#a68a64', accent: '#8a3a3a', desk: '#3a2418', found: '#5a7a4a', marker: '#8a3a3a' },
+  { key: 'market', name: 'Market Square', paper: '#f4e8e4', ink: '#3a1f28', tile: '#ead2d0', tileEdge: '#b88a90', accent: '#b03a6a', desk: '#5a3a3a', found: '#4a8a5a', marker: '#b03a6a' },
+  { key: 'observatory', name: 'Observatory', paper: '#262a3c', ink: '#e8eaf2', tile: '#323650', tileEdge: '#525a7e', accent: '#7ab0e8', desk: '#141626', found: '#7acaa0', marker: '#7ab0e8' },
+  { key: 'summit', name: 'Summit Lodge', paper: '#f0f0ec', ink: '#22262a', tile: '#e0e2de', tileEdge: '#a2aaa6', accent: '#a83a2a', desk: '#3a3a40', found: '#3a8a6a', marker: '#a83a2a' },
+];
+for (const pl of PLACES) {
+  THEMES['place-' + pl.key] = { name: pl.name, paper: pl.paper, ink: pl.ink, tile: pl.tile, tileEdge: pl.tileEdge, accent: pl.accent, desk: pl.desk, found: pl.found, marker: pl.marker };
+}
+
+export const placeOf = (n) => PLACES[Math.min(PLACES.length - 1, Math.floor((n - 1) / PLACE_LEVELS))];
 
 const BANK_KEYS = Object.keys(WORD_BANKS);
 
@@ -72,18 +98,19 @@ function pickWords(bankKey, seed, count, maxLen = 10) {
 
 function makeJourney() {
   const levels = [];
-  for (let i = 0; i < 40; i++) {
+  for (let i = 0; i < JOURNEY_LEVELS; i++) {
     const n = i + 1;
     const seed = (fnv('letter-trails:journey:' + n) ^ (n * 7919)) >>> 0;
-    const size = n <= 8 ? 6 : n <= 20 ? 7 : n <= 32 ? 8 : 9;
+    const size = n <= 8 ? 6 : n <= 20 ? 7 : n <= 32 ? 8 : n <= 40 ? 9 : n <= 60 ? 10 : n <= 80 ? 11 : 12;
     const theme = BANK_KEYS[i % BANK_KEYS.length];
-    const wordCount = Math.min(4 + Math.floor(i / 4), 10);
+    const wordCount = n <= 40 ? Math.min(4 + Math.floor(i / 4), 10) : Math.min(11 + Math.floor((n - 41) / 10), 14);
     const mastery = n % 8 === 0;
     const level = {
       id: 'journey-' + n,
       seed,
       size,
       theme,
+      place: 'place-' + placeOf(n).key,
       wordCount,
       words: pickWords(theme, seed, wordCount, size),
       mechanics: {
@@ -130,13 +157,20 @@ export const PRACTICE = {
   easy: { id: 'practice-easy', size: 6, wordCount: 5, label: 'Easy' },
   medium: { id: 'practice-medium', size: 7, wordCount: 7, label: 'Medium' },
   hard: { id: 'practice-hard', size: 9, wordCount: 10, label: 'Hard' },
+  expert: { id: 'practice-expert', size: 12, wordCount: 14, label: 'Expert' },
 };
 
-export function practiceDefinition(difficulty, sessionSeed) {
+// The subjects a practice board can be pinned to (the word-bank keys).
+export const SUBJECTS = BANK_KEYS.slice();
+
+// `subject` (optional, a SUBJECTS key) keeps every board on that word bank;
+// without it the bank follows the seed as before.
+export function practiceDefinition(difficulty, sessionSeed, subject) {
   const p = PRACTICE[difficulty];
   if (!p) throw new Error('unknown practice difficulty: ' + difficulty);
+  if (subject != null && !WORD_BANKS[subject]) throw new Error('unknown practice subject: ' + subject);
   const seed = (sessionSeed >>> 0) || 1;
-  const theme = BANK_KEYS[seed % BANK_KEYS.length];
+  const theme = subject != null ? subject : BANK_KEYS[seed % BANK_KEYS.length];
   const words = pickWords(theme, seed, p.wordCount, p.size);
   return {
     id: p.id, seed, size: p.size, theme, wordCount: words.length, words,
@@ -164,6 +198,7 @@ export const CHALLENGES = [
   { id: 'challenge-moves', label: 'Move Limit', seed: fnv('lt:challenge:moves') >>> 0, size: 7, theme: 'forest', wordCount: 6, mechanics: { challenge: { moveLimit: 8 } } },
   { id: 'challenge-speed', label: 'Speed Target', seed: fnv('lt:challenge:speed') >>> 0, size: 7, theme: 'space', wordCount: 6, mechanics: { challenge: { timeTargetMs: 60000 } } },
   { id: 'challenge-grid', label: 'Tight Grid', seed: fnv('lt:challenge:grid') >>> 0, size: 9, theme: 'night', wordCount: 10, mechanics: { challenge: { moveLimit: 13, timeTargetMs: 180000 } } },
+  { id: 'challenge-big', label: 'Big Board', seed: fnv('lt:challenge:big') >>> 0, size: 12, theme: 'garden', wordCount: 14, mechanics: { challenge: { moveLimit: 18, timeTargetMs: 360000 } } },
 ];
 
 export function challengeDefinition(id) {

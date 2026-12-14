@@ -5,7 +5,7 @@
 // words are English word-search data, not UI text.
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { LESSONS, CHALLENGES, PRACTICE } from '../src/content.js';
+import { LESSONS, CHALLENGES, PRACTICE, PLACES } from '../src/content.js';
 
 const ROOT = new URL('..', import.meta.url).pathname;
 const unescape = (s) => s.replace(/\\(['"\\])/g, '$1');
@@ -30,6 +30,7 @@ export function contentKeys() {
   for (const l of LESSONS) add(l.title, l.text);
   for (const c of CHALLENGES) add(c.label);
   for (const p of Object.values(PRACTICE)) add(p.label);
+  for (const pl of PLACES) add(pl.name);
   const session = readFileSync(join(ROOT, 'src/session.js'), 'utf8');
   const ach = session.slice(session.indexOf('ACHIEVEMENTS'), session.indexOf('};', session.indexOf('ACHIEVEMENTS')));
   for (const m of ach.matchAll(/(?:name|desc): '([^']+)'/g)) add(m[1]);

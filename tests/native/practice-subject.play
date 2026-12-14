@@ -1,0 +1,25 @@
+# Practice on a chosen subject: pin Ocean, start an Easy board, and the
+# round's word rail reads "Find 5 words — Ocean"; Play Again keeps the subject.
+# viewport 1280x720
+until 300 Daily Challenge
+frames 30
+click =Practice
+until 60 Medium
+frames 10
+click =Ocean
+until 60 ✓ Ocean
+frames 10
+save practice-subject
+click Easy
+until 60 Unranked practice board
+frames 10
+click =Start
+until 120 Find 5 words — Ocean
+frames 20
+save practice-ocean
+key Escape 1
+until 60 Leave Round
+frames 10
+click =Leave Round
+until 60 Daily Challenge
+frames 10

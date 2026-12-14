@@ -10,6 +10,7 @@ import * as session from '../src/session.js';
 const oldSlot = JSON.stringify({
   'lt:settings': { musicVolume: 0.3, tutorialDone: true, graphics: { preset: 'high' } },
   'lt:journey': { completed: ['journey-1', 'journey-2'], lastLevel: 'journey-2' },
+  'lt:book': { words: { ocean: ['TIDE', 'REEF'] } },
   'lt:achievements': { unlocked: { 'first-completion': 100 }, totalWords: 12 },
   'lt:best': { 'journey-1': 400, 'daily-2026-10-01': 900 },
   'lt:streak': { days: 2, lastDay: '2026-10-01' },
@@ -37,6 +38,7 @@ test('mergeDocs keeps what either side earned and this device\'s settings', () =
     'lt:settings': { tutorialDone: false },
     'lt:journey': { completed: ['journey-1', 'journey-3'], lastLevel: 'journey-3' },
     'lt:achievements': { unlocked: { 'first-completion': 50, 'century-words': 70 }, totalWords: 8 },
+    'lt:book': { words: { ocean: ['REEF', 'WAVE'], space: ['STAR'] } },
     'lt:best': { 'journey-1': 300, 'journey-3': 500 },
     'lt:streak': { days: 1, lastDay: '2026-10-05' },
   };
@@ -44,6 +46,8 @@ test('mergeDocs keeps what either side earned and this device\'s settings', () =
   assert.deepEqual(m['lt:journey'].completed.sort(), ['journey-1', 'journey-2', 'journey-3']);
   assert.deepEqual(m['lt:achievements'].unlocked, { 'first-completion': 50, 'century-words': 70 });
   assert.equal(m['lt:achievements'].totalWords, 12);
+  assert.deepEqual(m['lt:book'].words.ocean.sort(), ['REEF', 'TIDE', 'WAVE']);
+  assert.deepEqual(m['lt:book'].words.space, ['STAR']);
   assert.deepEqual(m['lt:best'], { 'journey-1': 400, 'daily-2026-10-01': 900, 'journey-3': 500 });
   assert.equal(m['lt:streak'].lastDay, '2026-10-05');
   assert.equal(m['lt:settings'].tutorialDone, false);

@@ -151,12 +151,16 @@ interface MatParams { color?: Color | number; map?: Texture | null; roughness?: 
 /** Material class per budget: Lambert (Low), Standard (Balanced), Physical where `phys` is given (High/Ultra). */
 function mat(params: MatParams, phys?: { clearcoat: number; clearcoatRoughness: number }): MeshStandardMaterial | MeshLambertMaterial {
   const kind = look!.budget.material;
+  let material: MeshStandardMaterial | MeshLambertMaterial;
   if (kind === "lambert") {
     const { roughness: _r, metalness: _m, envMapIntensity: _e, ...rest } = params;
-    return new MeshLambertMaterial(rest);
+    material = new MeshLambertMaterial(rest);
+  } else {
+    material = kind === "physical" && phys ? new MeshPhysicalMaterial({ ...params, ...phys }) : new MeshStandardMaterial(params);
   }
-  if (kind === "physical" && phys) return new MeshPhysicalMaterial({ ...params, ...phys });
-  return new MeshStandardMaterial(params);
+  // No projected decals land on the desk or tiles.
+  material.receiveDecals = false;
+  return material;
 }
 
 /** Two draw groups per tile instead of the box's six: every side face in group 0 (edge material), the top face (+y) in group 1. */
@@ -480,10 +484,8 @@ export function updateSelection(cells: Cell[], validity: "none" | "pending" | "i
   if (!boardGroup || !trail) return;
   for (const row of tiles) for (const t of row) {
     const d = tileData.get(t)!;
-    if (!d.found) {
-      d.targetLift = 0;
-      (t.material as unknown as MeshStandardMaterial[])[1]!.emissiveIntensity = 0;
-    }
+    d.targetLift = 0;
+    (t.material as unknown as MeshStandardMaterial[])[1]!.emissiveIntensity = d.found ? 0.12 : 0;
   }
   if (!cells.length) { trail.visible = false; return; }
   const intensity = validity === "invalid" ? 0.6 : 0.35;

@@ -5,7 +5,7 @@ import { openLocalizedOptions as __l10nOptions } from "./l10n/menu.ts";
 // starhermit:ui, built every frame over the board: the title over the key
 // art (Play, Daily Challenge, Journey, Practice, Challenge, How to Play,
 // Settings, Sign in / Invite, the player line), the mode setup (label,
-// description, the board's facts, Start / Back), the Journey grid (40 levels,
+// description, the board's facts, Start / Back), the Journey grid (120 levels in twelve places,
 // mastery stars, done and locked), Practice, Challenge, the pause menu,
 // Settings (the runtime's Options and key bindings, Replay Tutorial), How to
 // Play (the four rule cards with the effective keys, and pads and touch),
@@ -21,7 +21,7 @@ import { openLocalizedOptions as __l10nOptions } from "./l10n/menu.ts";
 // starhermit:ui, built every frame over the board: the title over the key
 // art (Play, Daily Challenge, Journey, Practice, Challenge, How to Play,
 // Settings, Sign in / Invite, the player line), the mode setup (label,
-// description, the board's facts, Start / Back), the Journey grid (40 levels,
+// description, the board's facts, Start / Back), the Journey grid (120 levels in twelve places,
 // mastery stars, done and locked), Practice, Challenge, the pause menu,
 // Settings (the runtime's Options and key bindings, Replay Tutorial), How to
 // Play (the four rule cards with the effective keys, and pads and touch),
@@ -42,8 +42,8 @@ import { M, N, T, account } from "./i18n.ts";
 import * as audio from "./audio.ts";
 import * as platform from "./platform.ts";
 import {
-  app, backToTitle, clockMs, closePage, copyInvite, daily, giveHint, hudRects, leaderboardLine, leaveRound, menuBack, modeStart, next,
-  openChallenges, openJourney, openPage, openPractice, pauseGame, pickChallenge, pickLevel, pickPractice, play, rankedLabel, replayTutorial,
+  app, backToTitle, clockMs, closeBook, closePage, copyInvite, daily, giveHint, hudRects, leaderboardLine, leaveRound, menuBack, modeStart, next, openBook,
+  openChallenges, openJourney, openPage, openPractice, pauseGame, pickChallenge, pickLevel, pickPractice, pickPracticeSubject, play, rankedLabel, replayTutorial,
   resetCamera, resumeGame, retry, signIn, tutorialNext, tutorialSkip, view,
 } from "./main.ts";
 
@@ -119,6 +119,7 @@ function drawScreensImmediate(): void {
     switch (app.screen) {
       case "mode": page("mode", L, modeScreen); break;
       case "journey": page("journey", L, journeyScreen); break;
+      case "book": page("book", L, bookScreen); break;
       case "practice": page("practice", L, practiceScreen); break;
       case "challenge": page("challenge", L, challengeScreen); break;
       case "help": page("help", L, helpScreen); break;
@@ -178,6 +179,7 @@ function titleScreen(w: number): void {
     { id: "btn-journey", text: T("Journey"), act: openJourney },
     { id: "btn-practice", text: T("Practice"), act: openPractice },
     { id: "btn-challenge", text: T("Challenge"), act: openChallenges },
+    { id: "btn-book", text: T("Trail Book"), act: openBook },
     { id: "btn-help", text: T("How to Play"), act: () => openPage("help") },
     { id: "btn-settings", text: T("Settings"), act: () => openPage("settings") },
   ];
@@ -225,36 +227,64 @@ function journeyScreen(w: number): void {
   // index.html .journey-grid: auto-fill columns of at least 52 px, gap 8.
   const cols = Math.max(1, Math.floor((w + 8) / 60));
   const bw = (w - (cols - 1) * 8) / cols;
-  ui.column("journey-grid", () => {
-    for (let r = 0; r * cols < levels.length; r++) {
-      ui.row(`jg-${r}`, () => {
-        for (let i = r * cols; i < Math.min(levels.length, (r + 1) * cols); i++) {
-          const lv = levels[i]!, n = i + 1;
-          const isDone = done.includes(lv.id);
-          const unlocked = i === 0 || done.includes(levels[i - 1]!.id) || isDone;
-          const key = lv.mechanics.mastery
-            ? (isDone ? N("Level {n} (mastery), completed") : unlocked ? N("Level {n} (mastery)") : N("Level {n} (mastery), locked"))
-            : (isDone ? N("Level {n}, completed") : unlocked ? N("Level {n}") : N("Level {n}, locked"));
-          const face = `${lv.mechanics.mastery ? "★" : ""}${n}`;
-          const pressed = ui.style(__l10nStyle(isDone ? "btn-done" : "btn-level"), __l10nStyle({ width: bw })).id(`level-${n}`)
-            .button(T(key, { n }), { disabled: !unlocked, content: () => ui.label(face) });
-          if (pressed && unlocked && fresh()) pickLevel(lv as Def);
-        }
-      }, { spacing: 8 });
-    }
-  }, { spacing: 8, width: w });
+  const per = Content.PLACE_LEVELS;
+  for (let pi = 0; pi * per < levels.length; pi++) {
+    const first = pi * per;
+    const open = first === 0 || done.includes(levels[first - 1]!.id);
+    heading("h3", T("Place {n}: {place}", { n: pi + 1, place: T(Content.PLACES[pi]!.name) }) + (open ? "" : " 🔒"), w, `place-h-${pi + 1}`);
+    ui.column(`journey-grid-${pi}`, () => {
+      const end = Math.min(levels.length, first + per);
+      for (let r = 0; first + r * cols < end; r++) {
+        ui.row(`jg-${pi}-${r}`, () => {
+          for (let i = first + r * cols; i < Math.min(end, first + (r + 1) * cols); i++) {
+            const lv = levels[i]!, n = i + 1;
+            const isDone = done.includes(lv.id);
+            const unlocked = i === 0 || done.includes(levels[i - 1]!.id) || isDone;
+            const key = lv.mechanics.mastery
+              ? (isDone ? N("Level {n} (mastery), completed") : unlocked ? N("Level {n} (mastery)") : N("Level {n} (mastery), locked"))
+              : (isDone ? N("Level {n}, completed") : unlocked ? N("Level {n}") : N("Level {n}, locked"));
+            const face = `${lv.mechanics.mastery ? "★" : ""}${n}`;
+            const pressed = ui.style(__l10nStyle(isDone ? "btn-done" : "btn-level"), __l10nStyle({ width: bw })).id(`level-${n}`)
+              .button(T(key, { n }), { disabled: !unlocked, content: () => ui.label(face) });
+            if (pressed && unlocked && fresh()) pickLevel(lv as Def);
+          }
+        }, { spacing: 8 });
+      }
+    }, { spacing: 8, width: w });
+  }
   flow("journey-nav", [{ id: "btn-journey-back", text: T("Back"), act: menuBack }], w);
 }
 
 function practiceScreen(w: number): void {
   heading("h2", T("Practice"), w, "practice-h");
   para(T("Unranked. Restart freely; no effect on competitive rating."), w, "muted", "practice-note");
+  // Subject: pin practice to one word bank (press it again for a random one).
+  heading("h3", T("Theme"), w, "practice-subject-h");
+  flow("practice-subjects", Content.SUBJECTS.map((s) => ({
+    id: `btn-practice-subject-${s}`,
+    text: `${app.practiceSubject === s ? "✓ " : ""}${themeName(s)}`,
+    style: app.practiceSubject === s ? "btn-primary" : "btn",
+    act: () => pickPracticeSubject(s),
+  })), w);
   stack("practice-list", [
     { id: "btn-practice-easy", text: T("Easy — 6×6, 5 words"), act: () => pickPractice("easy") },
     { id: "btn-practice-medium", text: T("Medium — 7×7, 7 words"), act: () => pickPractice("medium") },
     { id: "btn-practice-hard", text: T("Hard — 9×9, 10 words"), act: () => pickPractice("hard") },
+    { id: "btn-practice-expert", text: T("Expert — 12×12, 14 words"), act: () => pickPractice("expert") },
   ], w);
   flow("practice-nav", [{ id: "btn-practice-back", text: T("Back"), act: menuBack }], w);
+}
+
+function bookScreen(w: number): void {
+  heading("h2", T("Trail Book"), w, "book-h");
+  para(T("Words you clear are kept here, by subject."), w, "muted", "book-note");
+  const words = Sess.loadBook().words;
+  for (const s of Content.SUBJECTS) {
+    const got = (words[s] ?? []).filter((x) => Content.WORD_BANKS[s]!.includes(x));
+    heading("h3", `${themeName(s)} — ${T("{n} of {m} words", { n: got.length, m: Content.WORD_BANKS[s]!.length })}`, w, `book-h-${s}`);
+    para(got.length ? Content.WORD_BANKS[s]!.filter((x) => got.includes(x)).join(" · ") : T("Nothing here yet."), w, "body", `book-words-${s}`);
+  }
+  flow("book-nav", [{ id: "btn-book-close", text: T("Back"), act: closeBook }], w);
 }
 
 function challengeScreen(w: number): void {
@@ -280,6 +310,7 @@ function keysFor(action: string): string {
 const RULES = [
   N("<strong>Trace words.</strong> Drag (or use arrow keys + Enter) across a straight line of letters — horizontal, vertical, or diagonal — to spell a word from the list."),
   N("<strong>Both directions.</strong> Words may read forwards or backwards along the line."),
+  N("<strong>Bonus words.</strong> Words outside the list can score extra points without clearing a goal."),
   N("<strong>Clean streaks.</strong> Invalid selections reset your clean bonus. Each word scores 20 points per letter, plus clean, speed, and daily-streak bonuses."),
   N("help.keyboard"),
   N("<strong>Gamepad and touch.</strong> The D-pad or left stick moves the cursor, A starts or confirms a line, B cancels or pauses, Y gives a hint, X resets the camera. On a touch screen, drag a finger along the letters."),
@@ -410,8 +441,15 @@ function hud(L: Layout, live: boolean): void {
     { id: "tray-status", text: T("Status"), act: toggle("status") },
   ];
   if (live) {
+    const compactButton: ui.Style = {
+      width: bw,
+      padding: { top: 6, bottom: 6, start: 5, end: 5 },
+      text: { size: 14, align: "center", overflow: "ellipsis" },
+    };
     ui.place("tray", { anchor: "bottom", y: 8 }, () => ui.row("tray-row", () => {
-      for (const b of btns) button(b, bw);
+      for (const b of btns) {
+        if (ui.style(__l10nStyle("btn"), __l10nStyle(compactButton)).id(b.id).button(b.text) && fresh()) b.act();
+      }
     }, { spacing: gap }));
   }
   liveLine(L, true, trayPx);
@@ -499,12 +537,26 @@ function resultsPanel(w: number): void {
     [T("Speed bonuses"), st.score.speedBonus],
     [T("Daily streak bonus"), st.score.streakBonus],
   ];
+  if (st.score.bonusPoints) rows.splice(1, 0, [T("Bonus words ({n})", { n: st.bonusWords?.length ?? 0 }), st.score.bonusPoints]);
   ui.column("breakdown", () => {
     rows.forEach(([k, v], i) => scoreRow(`bd-${i}`, k, String(v), false, w));
     scoreRow("bd-total", T("Total"), String(st.score.total), true, w);
   }, { spacing: 0, width: w });
   para(T("Time {time} · Invalid selections {n}", { time: fmtTime(st.elapsedMs), n: st.invalidActions })
     + (r.best ? ` · ${T("New best score!")}` : "") + (r.constraint ? ` · ${r.constraint()}` : ""), w, "muted", "results-extra");
+  if (app.mode === "journey" && app.def) {
+    const i = Content.JOURNEY.findIndex((l) => l.id === app.def!.id);
+    if (i >= 0) {
+      const per = Content.PLACE_LEVELS;
+      para(T("{place} — level {n} of {m}", { place: T(Content.PLACES[Math.floor(i / per)]!.name), n: (i % per) + 1, m: per }), w, "muted", "results-place");
+      const nx = Content.JOURNEY[i + 1];
+      if (nx && st.status === "complete") {
+        para((i + 1) % per === 0
+          ? T("Next: a new place — {place}", { place: T(Content.PLACES[(i + 1) / per]!.name) })
+          : T("Next: level {n} — {size}×{size}, {words} words", { n: i + 2, size: nx.size, words: nx.wordCount }), w, "body", "results-next");
+      }
+    }
+  }
   r.achievements.forEach((a, i) => para(`🏆 ${T("Achievement unlocked: {name} — {desc}", { name: T(a.name), desc: T(a.desc) })}`, w, "body", `ach-${i}`));
   const lb = leaderboardLine();
   if (lb) para(lb, w, "muted", "results-lb");
@@ -516,6 +568,7 @@ function resultsPanel(w: number): void {
   flow("results-btns", [
     { id: "btn-retry", text: T("Retry"), style: "btn-primary", act: () => { audio.play("select"); retry(); } },
     { id: "btn-next", text: T(r.nextLabel), act: next },
+    { id: "btn-results-book", text: T("Trail Book"), act: openBook },
     { id: "btn-results-menu", text: T("Menu"), act: () => { audio.play("uiBack"); backToTitle(); } },
   ], w);
 }

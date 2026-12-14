@@ -15,6 +15,7 @@ export const REPLAY_SCHEMA_VERSION = 1;
 const LS = {
   settings: 'lt:settings',
   journey: 'lt:journey',
+  book: 'lt:book',
   achievements: 'lt:achievements',
   best: 'lt:best',
   streak: 'lt:streak',
@@ -80,6 +81,23 @@ export function markJourneyLevelCompleted(id) {
   p.lastLevel = id;
   save(LS.journey, p);
   return p;
+}
+
+// The trail book: every list word the player has cleared, kept per subject
+// (word bank) as { words: { ocean: ['TIDE', …], … } }.
+export function loadBook() {
+  const b = load(LS.book, { words: {} });
+  return b && typeof b.words === 'object' && b.words ? b : { words: {} };
+}
+
+export function addToBook(subject, word) {
+  if (!subject || !word) return false;
+  const b = loadBook();
+  const list = Array.isArray(b.words[subject]) ? b.words[subject] : (b.words[subject] = []);
+  if (list.includes(word)) return false;
+  list.push(word);
+  save(LS.book, b);
+  return true;
 }
 
 export function loadBestScores() {
@@ -215,6 +233,7 @@ export function beginEnvelope(definition, initialState) {
     seed: definition.seed,
     size: definition.size,
     words: definition.words,
+    ...(initialState.bonusWords ? { bonusWords: true } : {}),
     modeId: definition.id,
     initialHash: rules.hashState(initialState),
     startedAt: now(),
@@ -245,7 +264,7 @@ export function replayVerify(envelope) {
     if (!envelope || envelope.schemaVersion !== REPLAY_SCHEMA_VERSION) {
       return { ok: false, reason: 'bad-schema' };
     }
-    let state = rules.createState({ seed: envelope.seed, size: envelope.size, words: envelope.words });
+    let state = rules.createState({ seed: envelope.seed, size: envelope.size, words: envelope.words, bonusWords: envelope.bonusWords === true });
     if (rules.hashState(state) !== envelope.initialHash) {
       return { ok: false, reason: 'initial-hash-mismatch' };
     }

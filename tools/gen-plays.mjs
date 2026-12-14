@@ -1,15 +1,14 @@
 // Writes the play scripts in tests/native/ that play whole rounds through the
-// real UI, from the rules: each word's cells come from src/rules.js on the
-// level's seed, and the script walks the cursor there with the arrow keys and
-// Enter (as a keyboard player would). The 1.24.0 runtime's play scripts have
-// no pointer drag, so drags and swipes across the tiles are played by the
-// browser check (tools/browser-play.mjs, at the tiles' window positions from
-// tools/board.mjs project()).   node tools/gen-plays.mjs
+// real UI. Each word's cells come from src/rules.js on the level's seed.
+// The legacy routes use arrows and Enter. The bonus-and-hints route uses
+// touch swipes with the projected tile positions from tools/board.mjs.
+// node tools/gen-plays.mjs
 import { writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as content from '../src/content.js';
 import * as rules from '../src/rules.js';
+import { project } from './board.mjs';
 
 const out = join(dirname(fileURLToPath(import.meta.url)), '..', 'tests', 'native');
 
@@ -89,3 +88,40 @@ const header = (lines) => lines.map((l) => `# ${l}`);
   writeFileSync(join(out, 'challenge-phone.play'), lines.join('\n') + '\n');
 }
 console.log('wrote tests/native/journey-1.play, challenge-phone.play');
+
+// A real finger swipe finds an off-list word and then clears every listed word.
+{
+  const initial = rules.createState({ ...content.challengeDefinition('challenge-moves'), bonusWords: true });
+  let bonus;
+  findBonus: for (let row = 0; row < initial.size; row++) {
+    for (let col = 0; col < initial.size; col++) {
+      for (const [dr, dc] of [[0, 1], [1, 0], [1, 1], [1, -1]]) {
+        const cells = [0, 1, 2].map((n) => [row + n * dr, col + n * dc]);
+        const result = rules.applyCommand(initial, { type: 'select', cells });
+        if (result.reason.startsWith('bonus:')) {
+          bonus = { cells, word: result.reason.slice(6) };
+          break findBonus;
+        }
+      }
+    }
+  }
+  if (!bonus) throw new Error('Expected an off-list word on the test board');
+  const projectCell = ([r, c]) => project(initial.size, r, c, 390, 844, 1 - 64 / 844);
+  const swipe = (cells) => `swipe ${[...projectCell(cells[0]), ...projectCell(cells.at(-1))].join(' ')} 18`;
+  const steps = [
+    '# viewport 390x844@3', 'until 300 Daily Challenge', 'frames 20', 'touch =Challenge',
+    'until 120 Speed Target', 'frames 10', 'touch Move Limit', 'until 120 Challenge — Move Limit',
+    'frames 10', 'touch =Start', 'until 120 =Words', 'frames 30', 'touch =Hint',
+    'until 90 First-letter hint:', 'frames 12', 'save first-letter', swipe(bonus.cells),
+    `until 90 Bonus word ${bonus.word}! +30 points.`, 'frames 10', 'save off-list',
+  ];
+  for (const [i, word] of initial.words.entries()) {
+    if (i === initial.words.length - 1) {
+      steps.push('touch =Hint', 'until 90 Last word: follow the highlighted line.', 'frames 50', 'save last-word');
+    }
+    steps.push(swipe(word.cells), 'frames 15');
+    if (i < initial.words.length - 1) steps.push(`until 75 Found ${word.word}!`);
+  }
+  steps.push('until 120 Board Complete!', 'expect Bonus words (1)', 'expect Invalid selections 0', 'save bonus-results');
+  writeFileSync(join(out, 'bonus-word-and-hints-phone.play'), steps.join('\n') + '\n');
+}

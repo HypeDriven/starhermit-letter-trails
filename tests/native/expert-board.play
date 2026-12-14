@@ -1,0 +1,20 @@
+# Expert practice: a 12x12 board with fourteen words.
+# viewport 1280x720
+until 300 Daily Challenge
+frames 30
+click =Practice
+until 60 Expert
+frames 10
+click Expert
+until 60 Unranked practice board
+frames 10
+click =Start
+until 120 Find 14 words
+frames 20
+save expert-board
+key Escape 1
+until 60 Leave Round
+frames 10
+click =Leave Round
+until 60 Daily Challenge
+frames 10

@@ -1,0 +1,12 @@
+# The Journey is twelve places; later places stay locked until the one before is clear.
+# viewport 1280x720
+until 300 Daily Challenge
+frames 30
+click =Journey
+until 60 Place 1: Harbor Desk
+frames 10
+until 60 Place 2: Orchard Table 🔒
+save journey-places
+click =Back
+until 60 Daily Challenge
+frames 10

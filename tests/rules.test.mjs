@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as rules from '../src/rules.js';
 import * as content from '../src/content.js';
+import { beginEnvelope, recordCommand, replayVerify } from '../src/session.js';
 
 const DEF = { seed: 12345, size: 6, words: ['TIDE', 'REEF', 'WAVE', 'CORAL'] };
 
@@ -75,6 +76,38 @@ test('reverse selection finds the same word', () => {
   const res = rules.applyCommand(state, { type: 'select', cells: reversed });
   assert.equal(res.ok, true);
   assert.equal(res.state.words.find((w) => w.word === action.word).found, true);
+});
+
+test('a bonus word scores once, in either direction, and replays without clearing a goal', () => {
+  const def = content.challengeDefinition('challenge-moves');
+  const initial = rules.createState({ ...def, bonusWords: true });
+  let selection;
+  outer: for (let row = 0; row < initial.size; row++) {
+    for (let col = 0; col < initial.size; col++) {
+      for (const [dr, dc] of [[0, 1], [1, 0], [1, 1], [1, -1]]) {
+        const cells = [0, 1, 2].map((n) => [row + n * dr, col + n * dc]);
+        const cmd = { type: 'select', cells };
+        if (rules.applyCommand(initial, cmd).reason.startsWith('bonus:')) {
+          selection = cmd;
+          break outer;
+        }
+      }
+    }
+  }
+  assert.ok(selection, 'the challenge has a bonus word');
+  const result = rules.applyCommand(initial, selection);
+  assert.equal(result.state.score.total, 30);
+  assert.equal(result.state.foundCount, 0);
+  assert.equal(initial.bonusWords.length, 0);
+  assert.equal(result.state.invalidActions, 0);
+  assert.equal(rules.applyCommand(result.state, { ...selection, cells: selection.cells.slice().reverse() }).reason, 'already-found');
+
+  const envelope = beginEnvelope(def, initial);
+  recordCommand(envelope, selection, result.state);
+  assert.deepEqual(replayVerify(envelope).finalState, result.state);
+  const legacy = rules.createState(def);
+  assert.equal(rules.applyCommand(legacy, selection).reason, 'no-word-match');
+  assert.equal(replayVerify(beginEnvelope(def, legacy)).ok, true);
 });
 
 // ---------------------------------------------------------------------------
@@ -278,10 +311,29 @@ test('validateContent passes all journey levels and 7 simulated dailies', () => 
 });
 
 test('content shape: 5 themes, 6 banks of ≥12 words, ≥40 journey levels', () => {
-  assert.equal(Object.keys(content.THEMES).length, 5);
+  assert.equal(Object.keys(content.THEMES).length, 5 + content.PLACES.length);
   assert.ok(Object.keys(content.WORD_BANKS).length >= 6);
   for (const bank of Object.values(content.WORD_BANKS)) assert.ok(bank.length >= 12);
-  assert.ok(content.JOURNEY.length >= 40);
+  assert.ok(content.JOURNEY.length >= 120);
+});
+
+test('practice can be pinned to a subject: every difficulty and seed stays on that bank', () => {
+  assert.deepEqual(content.SUBJECTS, Object.keys(content.WORD_BANKS));
+  for (const subject of content.SUBJECTS) {
+    for (const diff of Object.keys(content.PRACTICE)) {
+      for (const seed of [1, 7, 12345, 99999]) {
+        const def = content.practiceDefinition(diff, seed, subject);
+        assert.equal(def.theme, subject);
+        assert.equal(def.words.length, content.PRACTICE[diff].wordCount);
+        for (const w of def.words) assert.ok(content.WORD_BANKS[subject].includes(w));
+        const st = rules.createState({ seed: def.seed, size: def.size, words: def.words });
+        assert.equal(st.words.length, def.words.length);
+      }
+    }
+  }
+  // No subject: unchanged seed-derived behavior.
+  assert.deepEqual(content.practiceDefinition('easy', 42), content.practiceDefinition('easy', 42, null));
+  assert.throws(() => content.practiceDefinition('easy', 1, 'nope'));
 });
 
 test('daily definition is deterministic per UTC date', () => {
@@ -336,4 +388,30 @@ test('fuzz malformed commands never throws or hangs', () => {
     assert.ok(res && res.state, 'must always return a result');
     state = res.state;
   }
+});
+
+test('journey: 120 levels in twelve places, sizes 6→12, the first 40 unchanged', () => {
+  const J = content.JOURNEY;
+  assert.equal(J.length, 120);
+  assert.equal(content.PLACES.length, 12);
+  assert.equal(J.length, content.PLACES.length * content.PLACE_LEVELS);
+  assert.deepEqual([1, 8, 9, 20, 21, 32, 33, 40, 41, 60, 61, 80, 81, 120].map((n) => J[n - 1].size), [6, 6, 7, 7, 8, 8, 9, 9, 10, 10, 11, 11, 12, 12]);
+  assert.equal(J[0].wordCount, 4);
+  assert.equal(J[39].wordCount, 10);
+  assert.ok(J[119].wordCount <= 14 && J[119].wordCount >= J[40].wordCount);
+  for (let i = 1; i < 120; i++) assert.ok(J[i].size >= J[i - 1].size && J[i].wordCount >= J[i - 1].wordCount);
+  for (const lv of J) assert.ok(content.THEMES[lv.place], lv.id);
+  assert.equal(J[0].place, 'place-harbor');
+  assert.equal(J[10].place, 'place-orchard');
+  assert.equal(J[119].place, 'place-summit');
+});
+
+test('large boards: expert practice and the Big Board challenge generate 12×12', () => {
+  const ex = content.practiceDefinition('expert', 12345);
+  assert.equal(ex.size, 12);
+  assert.equal(ex.words.length, 14);
+  assert.equal(rules.createState(ex).words.length, 14);
+  const big = content.challengeDefinition('challenge-big');
+  assert.equal(big.size, 12);
+  assert.equal(rules.createState(big).words.length, 14);
 });

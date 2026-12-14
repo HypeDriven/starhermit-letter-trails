@@ -1,0 +1,11 @@
+# The Trail Book opens from the title, lists every subject, and Back returns.
+# viewport 1280x720
+until 300 Daily Challenge
+frames 30
+click =Trail Book
+until 60 Words you clear are kept here, by subject.
+frames 10
+save trail-book
+click =Back
+until 60 Daily Challenge
+frames 10

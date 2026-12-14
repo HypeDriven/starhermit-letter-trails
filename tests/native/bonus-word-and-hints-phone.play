@@ -1,0 +1,45 @@
+# viewport 390x844@3
+until 300 Daily Challenge
+frames 20
+touch =Challenge
+until 120 Speed Target
+frames 10
+touch Move Limit
+until 120 Challenge — Move Limit
+frames 10
+touch =Start
+until 120 =Words
+frames 30
+touch =Hint
+until 90 First-letter hint:
+frames 12
+save first-letter
+swipe 156 323 154 386 18
+until 90 Bonus word REF! +30 points.
+frames 10
+save off-list
+swipe 313 323 109 491 18
+frames 15
+until 75 Found FUNGUS!
+swipe 63 529 75 354 18
+frames 15
+until 75 Found MEADOW!
+swipe 152 491 315 354 18
+frames 15
+until 75 Found ACORN!
+swipe 116 323 110 455 18
+frames 15
+until 75 Found GROVE!
+swipe 156 323 153 420 18
+frames 15
+until 75 Found FERN!
+touch =Hint
+until 90 Last word: follow the highlighted line.
+frames 50
+save last-word
+swipe 283 529 278 420 18
+frames 15
+until 120 Board Complete!
+expect Bonus words (1)
+expect Invalid selections 0
+save bonus-results

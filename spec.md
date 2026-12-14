@@ -15,16 +15,16 @@ a themed word off the board, and clear every word before the desk clock runs lon
 | Genre | Single-player word search / observation puzzle |
 | Players | 1 |
 | Session length | 1–5 minutes per board; ~8 minutes for a daily plus a journey level |
-| Platforms | StarHermit engine 1.55.0 script game (host API 1.55, `engine.minor=55`): natively in the StarHermit client and in browsers through the engine's web runtime (desktop and mobile, portrait and landscape) |
+| Platforms | StarHermit engine 1.62.0 script game (host API 1.62, `engine.minor=62`): natively in the StarHermit client and in browsers through the engine's web runtime (desktop and mobile, portrait and landscape) |
 | Rendering | `starhermit:scene` (three.js r185 model) — a 3D desk with box tiles, one directional key light, a baked letter atlas; all menus and the HUD are `starhermit:ui`, built every frame over the scene |
-| Persistence | The engine save (`starhermit:storage` `saves`): one document holding the `lt:*` keys (settings, journey progress, best scores, daily streak, achievements, guest id), on the device and, signed in, in the cloud slot |
+| Persistence | The engine save (`starhermit:storage` `saves`): one document holding the `lt:*` keys (settings, journey progress, the trail book, best scores, daily streak, achievements, guest id), on the device and, signed in, in the cloud slot |
 | Network | Optional. Platform calls only when signed in (save sync, score posting, leaderboard, invite link) plus the platform clock |
 
 ### File map
 
 | Path | Owns |
 |---|---|
-| `starhermit.txt` | Manifest: entry `native/main.ts`, engine 1.55.0 / minor 32, capabilities `platform,storage,clipboard`, `control.*` and `engine.gamepad.*` defaults per action |
+| `starhermit.txt` | Manifest: entry `native/main.ts`, engine 1.62.0 / minor 62, capabilities `platform,storage,clipboard`, `control.*` and `engine.gamepad.*` defaults per action |
 | `native/main.ts` | Entry: app state, round lifecycle (setup → tutorial → active ⇄ paused → results), selection from keys, pointer and touch drags, hints, the fixed-step clock, results, achievements, ranked posting, lifecycle (a hidden window pauses) |
 | `native/screens.ts` | Every screen, the wide-layout rails, the compact tray and drawers, the announcement line and toast (`starhermit:ui`) |
 | `native/render.ts` | The board on `starhermit:scene`: desk, paper, tiles with per-letter UVs into the atlas, pencils, selection ribbon, motes, sparkles, lights, camera framing, picking, the post chain per graphics tier |
@@ -35,7 +35,7 @@ a themed word off the board, and clear every word before the desk clock runs lon
 | `native/style.ts` | Registers `assets/ui-style.json`, the theme and serif font; the high-contrast tokens |
 | `native/game.ts` | Typed facade over the shared `src/*.js` modules |
 | `src/rules.js` | Pure deterministic rules engine: board generation, legality, commands, scoring, hashing, save migration |
-| `src/content.js` | Themes, six word banks, 40 journey levels, daily/practice/challenge definitions, tutorial lessons, offline validator |
+| `src/content.js` | Themes, six word banks, 120 journey levels in twelve places, daily/practice/challenge definitions, tutorial lessons, offline validator |
 | `src/session.js` | Phase state machine, progress under the `lt:*` keys (through an injectable storage), achievements, streaks, replay envelopes and `replayVerify` |
 | `src/store.js` | The save document: `normalize`, `mergeDocs` (two devices' merge), `readForeign` (the old cloud slot), `docStorage` (a localStorage-like view) |
 | `src/util.js` | FNV-1a hash, mulberry32 PRNG, clock/date formatting, `utcDay` |
@@ -61,11 +61,11 @@ camera the player can orbit — the framing is authored once in `frameCamera` (n
 always reads as a straight line, never as perspective skew.
 
 **2. Every rule is a pure function of a seed.**
-`rules.js` imports nothing but `util.js`; board generation, legality, and scoring are total functions
+`rules.js` reads the fixed bonus lexicon and deterministic utilities. Board generation, legality, and scoring are total functions
 over an immutable snapshot. Rules in: shared daily boards, replay envelopes `replayVerify` re-simulates,
 hint and tutorial code paths that call the same `legalActions` the player's moves go through. Rules
 out: rules that read the clock or `Math.random` directly, and any board the server could not rebuild
-from `(seed, size, words)`.
+from `(seed, size, words)`. Replay envelopes also record whether bonus words are enabled.
 
 **3. Keyboard play is a first-class input, not an accessibility bolt-on.**
 Arrows move a cursor, Enter anchors a line, Enter confirms it — the same command reaches the engine
@@ -140,7 +140,7 @@ path into the engine.
 
 | Command | Validation, in order | Effect |
 |---|---|---|
-| `select` | status active → `cells` is an array → ≥2 cells → ≤ size² cells → every cell an integer pair → every cell in bounds → collinear with constant step (`isStraightLine`) → letters (or their reverse) match a listed word → that word is unfound | Marks the word found, `foundCount++`, adds score, resets `streakClean` |
+| `select` | status active → `cells` is an array → ≥2 cells → ≤ size² cells → every cell an integer pair → every cell in bounds → collinear with constant step (`isStraightLine`) → letters (or their reverse) match an unclaimed listed or enabled bonus word | A listed find advances the goal, adds score and resets `streakClean`. A bonus find adds points and leaves goal progress and the clean streak where they were. |
 | `tick` | status active (else a no-op `ok`) → `0 ≤ ms ≤ 600000` and finite | `elapsedMs += floor(ms)` |
 | `claim-streak` | `days` integer in `[0, 366]` | Once per state: `streakBonus = days × 25`, `streakClaimed = true` |
 
@@ -155,7 +155,8 @@ wordPoints += 20 × word.length            per found word
 cleanBonus += 50                          when streakClean === 0 at the moment of the find
 speedBonus += max(0, 100 − floor(elapsedMs / 3000))
 streakBonus  = dailyStreakDays × 25       once, via claim-streak
-total = wordPoints + cleanBonus + speedBonus + streakBonus
+bonusPoints += 10 × word.length          per distinct off-list word in the bonus lexicon
+total = wordPoints + cleanBonus + speedBonus + streakBonus + bonusPoints
 ```
 
 **Worked example — journey level 1** (`SHELL, KELP, REEF, TIDE`, solved immediately with no invalid
@@ -185,10 +186,9 @@ from `Math.random()` at pick time, so practice boards differ every attempt.
 
 ### Undo and hints
 
-There is no undo — a rejected selection costs the clean bonus and nothing else, which is the
-intended risk. **H** or the Hint button picks a uniformly random unfound word from `legalActions`,
-highlights its whole line for 2.5 s and announces its start cell; hints are free and unlimited, and
-carry no score penalty.
+A rejected selection costs the clean bonus. **H** or the Hint button marks the first letter of a
+random unfound word and announces its row and column. When one goal remains, the hint progressively
+reveals its line. Reduce motion shows the entire line at once. Hints last 2.5 seconds and carry no score penalty.
 
 ### Determinism and replay
 
@@ -205,12 +205,24 @@ mismatch. The platform `score-script.js` does not run it (it only range-checks);
 |---|---|---|---|---|---|
 | **Play** | Shortcut to the first uncompleted journey level | as that level | — | yes | The title screen's primary button |
 | **Daily Challenge** | `content.dailyDefinition(utcDay)` | 8×8 | 8 | yes | One board per UTC day for every player; feeds the streak |
-| **Journey** | `content.JOURNEY`, 40 authored levels | 6×6 → 9×9 | 4 → 10 | yes | Level grid with locks; ★ marks mastery levels |
-| **Practice** | `content.practiceDefinition(diff, random)` | 6×6 / 7×7 / 9×9 | 5 / 7 / 10 | no | Fresh random board every time |
-| **Challenge** | Three fixed constrained boards | 7×7 / 7×7 / 9×9 | 6 / 6 / 10 | no | Move limit, speed target, or both |
+| **Journey** | `content.JOURNEY`, 120 authored levels in twelve places | 6×6 → 12×12 | 4 → 14 | yes | Level grid by place with locks; ★ marks mastery levels |
+| **Practice** | `content.practiceDefinition(diff, random)` | 6×6 / 7×7 / 9×9 / 12×12 | 5 / 7 / 10 / 14 | no | Fresh random board every time; the player may pin one of the six subjects (the Theme row on the Practice screen, a second press unpins) so every board and Play Again stays on that word bank |
+| **Challenge** | Four fixed constrained boards | 7×7 / 7×7 / 12×12 / 9×9 | 6 / 6 / 14 / 10 | no | Move limit, speed target, or both |
 
-**Journey curve.** Size steps 6 (levels 1–8), 7 (9–20), 8 (21–32), 9 (33–40). Word count is
-`min(4 + floor(i/4), 10)`. Theme cycles through the six banks. Every 8th level is a *mastery* level
+**Places.** The Journey is twelve places of ten levels each (`content.PLACES`: Harbor Desk, Orchard
+Table, Lighthouse Study, Mountain Hut, Night Train, Desert Inn, Snow Cabin, Island Hut, Old Library,
+Market Square, Observatory, Summit Lodge). Each place moves the desk: its boards are drawn with the
+place's own palette (desk, paper, tile, accent) while the word banks keep cycling. A place opens when
+the last level of the one before it is complete (the heading shows 🔒 until then), and the first board
+of a new place greets the player with "You arrive at {place}". Levels 1–40 keep the seeds, sizes and
+word counts they had before the extension; progress is the same `lt:journey` list of completed ids.
+
+**Trail Book.** Every list word the player finds is kept in `lt:book` (`{ words: { subject: [WORD…] } }`,
+in the cloud slot, merged as a union across devices). The Trail Book screen (title and results) lists each
+subject with "n of m words" and the cleared words; it is read-only and Back / Esc returns to where it was opened.
+
+**Journey curve.** Size steps 6 (levels 1–8), 7 (9–20), 8 (21–32), 9 (33–40), 10 (41–60), 11 (61–80),
+12 (81–120). Word count is `min(4 + floor(i/4), 10)` through level 40, then `min(11 + floor((n−41)/10), 14)`. Theme cycles through the six banks. Every 8th level is a *mastery* level
 and carries a move limit of `wordCount + 4`. Level 1 is the tutorial level. Par is
 `wordCount + 3` moves and `60 s + size × wordCount × 8 s`.
 
@@ -239,7 +251,7 @@ runtime's Options › Controls, or from Settings › Key bindings):
 | `up` / `down` / `left` / `right` | Arrows | D-pad, left stick | Cursor steps, `uiMove` sound, cell letter + row/column announced; with a line anchored, the preview follows |
 | `select` | Enter, Space | South (A) | First press anchors the line (`select` sound), second commits |
 | `back` | Escape | East (B), Start | Cancels a selection; else pauses; in the pause menu resumes; closes How to Play / Settings |
-| `hint` | H | North (Y) | A whole word line highlights for 2.5 s, `hint` sound, start cell announced |
+| `hint` | H | North (Y) | First letter highlighted and its cell announced. The final word gets a progressive line reveal. |
 | `camera` | C | West (X) | Re-frames the authored camera |
 
 **Pointer and touch.** Press on a tile (mouse or finger) to start a trail (`tick` sound, the tile
@@ -278,17 +290,17 @@ boot → title → mode-select → preparing → [tutorial] → countdown → ac
 can leave to `mode-select`. An illegal transition throws rather than silently corrupting state.
 
 Screens (`native/screens.ts`, immediate mode, built every frame): **Title** (key art under a scrim;
-Play, Daily Challenge, Journey, Practice, Challenge, How to Play, Settings, Sign in with StarHermit
+Play, Daily Challenge, Journey, Practice, Challenge, Trail Book, How to Play, Settings, Sign in with StarHermit
 when signed out, Invite a friend when signed in; the player line with sync status), **mode setup**
-(label, description, the board's facts as a term/value list, Start / Back), **Journey** (40 level
-buttons in an auto-filling grid, ★ on mastery levels, done levels in the accent colour, locked ones
+(label, description, the board's facts as a term/value list, Start / Back), **Journey** (120 level
+buttons in an auto-filling grid, grouped under a heading for each of the twelve places, ★ on mastery levels, done levels in the accent colour, locked ones
 disabled; each button's accessible name says "Level n, completed / locked"), **Practice** (Easy /
-Medium / Hard), **Challenge** (three constrained boards), **How to Play** (four rule cards with the
+Medium / Hard / Expert, with a Theme row to pin a subject), **Challenge** (four constrained boards, including the 12×12 Big Board), **How to Play** (four rule cards with the
 effective keys, plus pads and touch), **Settings** (Open Options and Key bindings into the runtime's
 Options, Replay Tutorial, Done), the **tutorial** cards over a lighter wash, the **pause** menu
 (Resume, Settings, Help, Leave Round) and the **results** (score breakdown, time, invalid
 selections, new best, the challenge constraint, achievements, the leaderboard line and top ten;
-Retry, Next Level / Play Again, Menu). Each screen opens at its top and focuses its primary
+Retry, Next Level / Play Again, Trail Book, Menu). Each screen opens at its top and focuses its primary
 button; menus and dialogs are centred panels at most 560 px (92 % of the width on phones) that
 scroll inside when taller than 85 % of the window.
 
@@ -469,7 +481,7 @@ puzzle, so every locale plays the same English boards with translated theme name
 
 `starhermit.txt` declares `name`, `description`, `owner`, `server=score-script.js`, `cover=cover.jpg`,
 `launch=index.html` (the engine's web loader), `engine.entry=native/main.ts`,
-`engine.version=1.55.0`, `engine.minor=55`, `engine.capabilities=platform,storage,clipboard`, and the
+`engine.version=1.62.0`, `engine.minor=62`, `engine.capabilities=platform,storage,clipboard`, and the
 `control.*` / `engine.gamepad.*` defaults of §6.
 
 * **Player** — signed in, the title shows "Playing as <display name> · <sync status>"; a guest sees
@@ -583,8 +595,6 @@ does not reach the results.
   announcement line.
 * **The browser build's colour-vision, left-handed, hold-to-confirm and haptics settings** were
   stored but never read; they are not offered (the runtime's Options cover contrast and motion).
-* **Pointer drags are checked in the browser only**: the 1.55.0 runtime's play scripts have no
-  drag step, so native scripts play by keys.
 * **Ranked posting** offers the client's total to `score-script.js`, which range-checks it; there is
   no server-side replay of the command log.
 
@@ -608,9 +618,9 @@ The string tables include complete regional variants for `fr-BE`, `de-BE`, `en-S
 
 <!-- regional-localization:end -->
 
-## Engine 1.55.0
+## Engine 1.62.0
 
-Browser play uses the StarHermit 1.55.0 web runtime on WebGPU, or WebGL 2 where WebGPU is missing. Automatic ray-traced shadows are enabled on supported Vulkan devices, with mapped-shadow fallbacks elsewhere. Packaging creates block-compressed runtime textures and compressed glTF copies, retaining original image fallbacks.
+Browser play uses the StarHermit 1.62.0 web runtime on WebGPU, or WebGL 2 where WebGPU is missing. Automatic ray-traced shadows are enabled on supported Vulkan devices, with mapped-shadow fallbacks elsewhere. Packaging creates block-compressed runtime textures and compressed glTF copies, retaining original image fallbacks.
 
 The help screen replays through retained native UI while its contents, options, layout and key bindings are unchanged.
 
@@ -620,4 +630,4 @@ Higher graphics tiers use native per-object motion blur for moving pieces and ef
 
 On engine 1.53.0 and later, browser play through WebGL 2 compiles a frame's shader programs together and holds that frame until they are linked, blends skinned meshes in one pass, reuses the window pass's depth, and uses a hardware WebGL 2 context when WebGPU's adapter is software.
 
-On engine 1.55.0 (host API minor 55), slow devices get the engine's resolution and quality budget at the lowest graphics levels.
+Auto and Custom graphics use the runtime's performance recommendations and frame pacing. The desk and tile materials do not receive projected decals, allowing eligible 1.62 frames to read the main scene depth.

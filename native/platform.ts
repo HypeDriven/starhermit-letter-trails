@@ -1,7 +1,7 @@
 // The game's data and the StarHermit platform, on the runtime's modules:
 // - the save (starhermit:storage `saves`, on the device and in the player's
 //   cloud slot) is the browser build's own document: { 'lt:settings',
-//   'lt:journey', 'lt:achievements', 'lt:best', 'lt:streak', 'lt:guest' },
+//   'lt:journey', 'lt:book', 'lt:achievements', 'lt:best', 'lt:streak', 'lt:guest' },
 //   exactly what it kept in localStorage and mirrored to game:<slug>.
 //   src/session.js reads and writes it through a localStorage-like view
 //   (src/store.js docStorage); two devices' copies merge on a conflict

@@ -10,7 +10,7 @@
 // src/session.js a localStorage-like view of it, mergeDocs() is the browser
 // build's saveconflict merge, and readForeign() reads the old slot's text.
 
-export const CLOUD_KEYS = ['lt:settings', 'lt:journey', 'lt:achievements', 'lt:best', 'lt:streak', 'lt:guest'];
+export const CLOUD_KEYS = ['lt:settings', 'lt:journey', 'lt:book', 'lt:achievements', 'lt:best', 'lt:streak', 'lt:guest'];
 
 const obj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
 
@@ -35,6 +35,14 @@ export function mergeDocs(remote, local) {
   const out = { ...r, ...l };
   const rj = obj(r['lt:journey']), lj = obj(l['lt:journey']);
   out['lt:journey'] = { ...rj, ...lj, completed: [...new Set([...(rj.completed || []), ...(lj.completed || [])])] };
+  const rb = obj(obj(r['lt:book']).words), lb = obj(obj(l['lt:book']).words);
+  if (r['lt:book'] !== undefined || l['lt:book'] !== undefined) {
+    const words = {};
+    for (const k of new Set([...Object.keys(rb), ...Object.keys(lb)])) {
+      words[k] = [...new Set([...(Array.isArray(rb[k]) ? rb[k] : []), ...(Array.isArray(lb[k]) ? lb[k] : [])])];
+    }
+    out['lt:book'] = { words };
+  }
   const ra = obj(r['lt:achievements']), la = obj(l['lt:achievements']);
   const unlocked = { ...obj(ra.unlocked) };
   for (const [k, v] of Object.entries(obj(la.unlocked))) unlocked[k] = unlocked[k] && unlocked[k] < v ? unlocked[k] : v;

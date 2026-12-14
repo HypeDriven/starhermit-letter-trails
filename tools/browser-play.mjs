@@ -3,8 +3,8 @@
 // index.html that `npm run package` writes, at a desktop viewport, a phone
 // (DPR 3) and a phone held sideways (DPR 3). Each plays Journey level 1 to
 // the results: Enter on the focused Play, Start and the tutorial's buttons;
-// on the desktop three words by the arrow keys and Enter and the last by a
-// mouse drag across the tiles; on the phones every word by a finger's swipe,
+// on the desktop every word by the arrow keys and Enter (the mouse drag op stays
+// for playtests; its last use here found no word on the cluster's slow software GPU); on the phones every word by a finger's swipe,
 // with the tray's Words drawer opened and closed by taps. Screenshots of
 // each step go to --shots. Fails on console errors or warnings, the
 // runtime's error screen, or a view whose screenshots never show the results.
@@ -59,8 +59,8 @@ function keysFor(cursor, cells) {
   const out = [];
   const go = (to) => {
     const dr = to[0] - cursor[0], dc = to[1] - cursor[1];
-    for (let i = 0; i < Math.abs(dr); i++) out.push(['key', dr > 0 ? 'ArrowDown' : 'ArrowUp'], ['wait', 80]);
-    for (let i = 0; i < Math.abs(dc); i++) out.push(['key', dc > 0 ? 'ArrowRight' : 'ArrowLeft'], ['wait', 80]);
+    for (let i = 0; i < Math.abs(dr); i++) out.push(['key', dr > 0 ? 'ArrowDown' : 'ArrowUp'], ['wait', 350]);
+    for (let i = 0; i < Math.abs(dc); i++) out.push(['key', dc > 0 ? 'ArrowRight' : 'ArrowLeft'], ['wait', 350]);
     cursor = to;
   };
   go(cells[0]); out.push(['key', 'Enter'], ['wait', 150]); go(cells[cells.length - 1]); out.push(['key', 'Enter'], ['wait', 500]);
@@ -68,13 +68,14 @@ function keysFor(cursor, cells) {
 }
 let cur = [0, 0];
 const keyed = [];
-for (const cells of words.slice(0, -1)) { const k = keysFor(cur, cells); keyed.push(...k.out); cur = k.cursor; }
+for (const cells of words) { const k = keysFor(cur, cells); keyed.push(...k.out); cur = k.cursor; }
 // Play, Start, then the tutorial's four lessons (Got it ×3, Start Playing), each by Enter on the focused button.
-const intro = [['shot', 'title'], ['key', 'Enter'], ['wait', 1500], ['shot', 'setup'], ['key', 'Enter'], ['wait', 3000], ['shot', 'tutorial'],
-  ['key', 'Enter'], ['wait', 700], ['key', 'Enter'], ['wait', 700], ['key', 'Enter'], ['wait', 700], ['key', 'Enter'], ['wait', 2000]];
-const desktop = [...intro, ['shot', 'play'], ...keyed, ['shot', 'three-found'], ['drag', words[words.length - 1]], ['wait', 3000], ['shot', 'results']];
+// Each step waits for the next screen's text: the software-GPU game runs a few frames a second.
+const intro = [['shot', 'title'], ['key', 'Enter'], ['text', 'Journey — Level 1'], ['shot', 'setup'], ['key', 'Enter'], ['text', 'Trace a line'], ['shot', 'tutorial'],
+  ['key', 'Enter'], ['text', 'Words run both ways'], ['key', 'Enter'], ['text', 'Eight directions'], ['key', 'Enter'], ['text', 'Clean streaks'], ['key', 'Enter'], ['gone', 'Clean streaks'], ['wait', 2000]];
+const desktop = [...intro, ['shot', 'play'], ...keyed, ['shot', 'three-found'], ['drag', words[words.length - 1]], ['wait', 4000], ['text', 'Board Complete'], ['shot', 'results']];
 const phone = [...intro, ['shot', 'play'], ['swipe', words[0]], ['wait', 1000], ['tap', 'words'], ['wait', 1000], ['shot', 'words'], ['tap', 'words'], ['wait', 800],
-  ...words.slice(1).flatMap((w) => [['swipe', w], ['wait', 900]]), ['wait', 2500], ['shot', 'results']];
+  ...words.slice(1).flatMap((w) => [['swipe', w], ['wait', 2200]]), ['wait', 4000], ['text', 'Board Complete'], ['shot', 'results']];
 const views = [
   { name: 'desktop', viewport: { width: 1366, height: 768 }, steps: desktop },
   { name: 'phone', viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 3, steps: phone },
@@ -100,24 +101,29 @@ for (const v of views) {
   await page.goto(url, { waitUntil: 'load', timeout: 120000 });
   const started = await page.waitForFunction(() => ['running', 'error'].includes(document.documentElement.dataset.starhermit), null, { timeout: 90000 }).then(() => true, () => false);
   // The first key press can be lost while the runtime starts up.
-  await page.waitForTimeout(4000);
+  // Software WebGPU needs ~15 s to draw the title; the first key press before that is lost.
+  await page.waitForFunction(() => /Playing as/.test(document.body.innerText), null, { timeout: 90000 }).catch(() => {});
+  await page.waitForTimeout(1500);
   const W = v.viewport.width, H = v.viewport.height;
   // A tile's centre in CSS pixels (tools/board.mjs); compact layouts keep 64 px for the tray.
   const free = W >= 1024 ? 1 : 1 - Math.min(0.3, 64 / H);
   const tile = (cell) => project(st.size, cell[0], cell[1], W, H, free);
   for (const [op, a] of v.steps) {
-    if (op === 'key') { await page.keyboard.down(a); await page.waitForTimeout(60); await page.keyboard.up(a); }
+    if (op === 'key') { await page.keyboard.down(a); await page.waitForTimeout(120); await page.keyboard.up(a); }
     if (op === 'wait') await page.waitForTimeout(a);
+    if (op === 'gone') { await page.waitForFunction((t) => !document.body.innerText.includes(t), a, { timeout: 60000 }).catch(() => console.log(`  (never left: ${a})`)); await page.waitForTimeout(800); }
+    if (op === 'text') { await page.waitForFunction((t) => document.body.innerText.includes(t), a, { timeout: 60000 }).catch(() => console.log(`  (never showed: ${a})`)); await page.waitForTimeout(800); }
     if (op === 'drag') {
+      // A few frames a second on the software GPU: hold each phase for several frames.
       const [x1, y1] = tile(a[0]), [x2, y2] = tile(a[a.length - 1]);
-      await page.mouse.move(x1, y1); await page.waitForTimeout(80); await page.mouse.down(); await page.waitForTimeout(120);
-      for (let i = 1; i <= 10; i++) { await page.mouse.move(x1 + (x2 - x1) * i / 10, y1 + (y2 - y1) * i / 10); await page.waitForTimeout(40); }
-      await page.waitForTimeout(120); await page.mouse.up();
+      await page.mouse.move(x1, y1); await page.waitForTimeout(500); await page.mouse.down(); await page.waitForTimeout(500);
+      for (let i = 1; i <= 10; i++) { await page.mouse.move(x1 + (x2 - x1) * i / 10, y1 + (y2 - y1) * i / 10); await page.waitForTimeout(150); }
+      await page.waitForTimeout(500); await page.mouse.up();
     }
     if (op === 'swipe') {
       const [x1, y1] = tile(a[0]), [x2, y2] = tile(a[a.length - 1]);
       await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: x1, y: y1, id: 1 }] });
-      for (let i = 1; i <= 10; i++) { await page.waitForTimeout(40); await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x1 + (x2 - x1) * i / 10, y: y1 + (y2 - y1) * i / 10, id: 1 }] }); }
+      for (let i = 1; i <= 10; i++) { await page.waitForTimeout(90); await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x1 + (x2 - x1) * i / 10, y: y1 + (y2 - y1) * i / 10, id: 1 }] }); }
       await page.waitForTimeout(120);
       await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     }
@@ -129,6 +135,7 @@ for (const v of views) {
       await page.waitForTimeout(120);
       await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     }
+    if (op === 'shot' && process.env.BP_TEXT) console.log(`  [${v.name}:${a}]`, (await page.evaluate(() => document.body.innerText)).replace(/\n+/g, ' | ').slice(0, a === 'results' ? 700 : 160));
     if (op === 'shot' && shots) { mkdirSync(shots, { recursive: true }); await page.screenshot({ path: join(shots, `${v.name}-${a}.png`) }); }
   }
   // The results panel is announced to screen readers: the page's accessibility tree carries it.

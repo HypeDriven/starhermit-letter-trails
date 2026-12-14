@@ -4,6 +4,7 @@
 // No DOM, no THREE, no I/O. applyCommand never mutates its input state.
 
 import { fnv, mulberry } from './util.js';
+import { BONUS_WORDS } from './bonus-words.js';
 
 export const STATE_VERSION = 1;
 
@@ -79,7 +80,7 @@ export function generateBoard(seed, size, words) {
 // State lifecycle
 // ---------------------------------------------------------------------------
 
-export function createState({ seed, size, words }) {
+export function createState({ seed, size, words, bonusWords = false }) {
   const { grid, placements } = generateBoard(seed >>> 0, size, words);
   return {
     version: STATE_VERSION,
@@ -87,6 +88,7 @@ export function createState({ seed, size, words }) {
     size,
     grid,
     words: placements.map((p) => ({ word: p.word, cells: p.cells, found: false })),
+    ...(bonusWords ? { bonusWords: [] } : {}),
     tick: 0,
     foundCount: 0,
     invalidActions: 0,
@@ -166,7 +168,7 @@ function invalid(state, reason) {
 
 function finalize(next) {
   const s = next.score;
-  s.total = s.wordPoints + s.cleanBonus + s.speedBonus + s.streakBonus;
+  s.total = s.wordPoints + s.cleanBonus + s.speedBonus + s.streakBonus + (s.bonusPoints || 0);
   if (next.foundCount === next.words.length) {
     next.status = 'complete';
     next.terminalReason = 'all-words-found';
@@ -194,7 +196,19 @@ function applySelect(state, cmd) {
   const letters = lettersAt(state, cells);
   const reversed = reverse(letters);
   const match = state.words.find((w) => w.word === letters || w.word === reversed);
-  if (!match) return invalid(state, REASONS.NO_WORD_MATCH);
+  if (!match) {
+    if (!state.bonusWords) return invalid(state, REASONS.NO_WORD_MATCH);
+    if (state.bonusWords.includes(letters) || state.bonusWords.includes(reversed)) {
+      return invalid(state, REASONS.ALREADY_FOUND);
+    }
+    const word = BONUS_WORDS.has(letters) ? letters : BONUS_WORDS.has(reversed) ? reversed : null;
+    if (!word) return invalid(state, REASONS.NO_WORD_MATCH);
+    const next = clone(state);
+    next.tick += 1;
+    next.bonusWords = [...state.bonusWords, word];
+    next.score.bonusPoints = (next.score.bonusPoints || 0) + 10 * word.length;
+    return { state: finalize(next), ok: true, reason: 'bonus:' + word };
+  }
   if (match.found) return invalid(state, REASONS.ALREADY_FOUND);
 
   const next = clone(state);
@@ -258,6 +272,7 @@ function canonical(state) {
     size: state.size,
     grid: state.grid,
     words: state.words.map((w) => [w.word, w.cells, w.found]),
+    ...(state.bonusWords ? { bonusWords: state.bonusWords } : {}),
     tick: state.tick,
     found: state.foundCount,
     invalid: state.invalidActions,

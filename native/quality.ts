@@ -7,10 +7,8 @@
 // quality tier, with the found-word sparkles scaled within the tier by the
 // level's particle budget against the tier's anchor level (quantum,
 // molecular, terrestrial, galactic), at most 2×. The runtime owns the rest of
-// what the old Graphics panel did: Auto and the level choice, render scale and
-// the pixel-ratio cap, adaptive resolution, the frame-rate limit and readout.
-// The old panel's per-effect overrides are not offered (the runtime's Options
-// choose a level).
+// the graphics controls: Auto recommendations and pacing, Custom effect
+// limits, render scale, adaptive resolution, and the frame-rate limit.
 import { levelSettings, type GraphicsLevel, type LevelSettings, type QualityTier } from "starhermit:engine";
 import type { AntialiasMode } from "starhermit:scene";
 

@@ -33,7 +33,7 @@ import * as render from "./render.ts";
 import { drawScreens } from "./screens.ts";
 import { applyContrast, initStyles } from "./style.ts";
 
-export type Screen = "title" | "mode" | "journey" | "practice" | "challenge" | "help" | "settings" | "game";
+export type Screen = "title" | "book" | "mode" | "journey" | "practice" | "challenge" | "help" | "settings" | "game";
 export type Overlay = "pause" | "results" | "tutorial" | null;
 export interface ModeDef extends Def { label: Msg; desc: Msg }
 export interface Results {
@@ -44,7 +44,7 @@ export const app = {
   screen: "title" as Screen,
   overlay: null as Overlay,
   /** Where How to Play and Settings go back to (the title or the pause menu). */
-  under: "title" as "title" | "pause",
+  under: "title" as "title" | "pause" | "results",
   /** Frame the screen or overlay opened on (the press that opened it must not also act on it). */
   openedFrame: 0,
   focusNext: null as string | null,
@@ -57,6 +57,8 @@ export const app = {
   pendingDef: null as ModeDef | null,
   pendingMode: null as "journey" | "daily" | "practice" | "challenge" | null,
   pendingRanked: false,
+  /** Practice: the word bank the player pinned boards to (null: a random subject each board). Not saved. */
+  practiceSubject: null as string | null,
   tutorialIndex: -1,
   selection: [] as Cell[],
   cursor: { r: 0, c: 0 },
@@ -72,6 +74,7 @@ export const app = {
   live: null as { msg: Msg; until: number } | null,
 };
 let actionCounter = 0;
+let hintSequence = 0;
 const now = (): number => frame().time;
 
 // ------------------------------------------------------------------ helpers
@@ -121,7 +124,8 @@ export function active(): boolean { return app.screen === "game" && app.overlay 
 function startRound(def: ModeDef, mode: NonNullable<typeof app.mode>): void {
   app.def = def;
   app.mode = mode;
-  app.state = Rules.createState(def);
+  app.state = Rules.createState({ ...def, bonusWords: true });
+  hintSequence++;
   app.envelope = Sess.beginEnvelope(def, app.state);
   app.movesUsed = 0;
   app.selection = [];
@@ -131,7 +135,7 @@ function startRound(def: ModeDef, mode: NonNullable<typeof app.mode>): void {
   app.results = null;
   app.lb = null;
   app.lbRows = null;
-  render.buildBoard(app.state, def.theme, def.seed);
+  render.buildBoard(app.state, def.place ?? def.theme, def.seed);
   render.setActive(true);
   show("game");
   if (phase() !== "preparing") app.sess.transition("preparing", `start-${mode}`);
@@ -175,12 +179,20 @@ const REASONS: Record<string, string> = {
 function commitSelection(): void {
   if (app.selection.length < 2) { cancelSelection(); return; }
   const cells = app.selection;
+  flushTick(true); // the clock up to this selection counts, so a quick last word is timed (results read 0:00 before)
   const res = issueCommand({ type: "select", cells })!;
   app.movesUsed++;
-  if (res.ok) {
+  hintSequence++;
+  if (res.ok && res.reason.startsWith("bonus:")) {
+    audio.play("wordFound");
+    const word = res.reason.slice(6);
+    render.updateSelection([], "none");
+    announce([N("Bonus word {word}! +{points} points."), { word, points: 10 * word.length }]);
+  } else if (res.ok) {
     audio.play("wordFound");
     render.commitWord(cells);
     const word = res.reason.slice(6);
+    if (app.def?.theme) Sess.addToBook(app.def.theme, word);
     announce([N("Found {word}! {found} of {total} words."), { word, found: app.state!.foundCount, total: app.state!.words.length }]);
     if (app.state!.status === "complete") finishRound();
   } else {
@@ -257,7 +269,7 @@ function finishRound(): void {
   app.sess.transition("results", "round-complete");
   platform.flush();
   app.results = { state: app.state!, achievements: earned, best, nextLabel: app.mode === "journey" ? N("Next Level") : N("Play Again"), constraint };
-  setOverlay("results", "btn-retry");
+  setOverlay("results", resultsFocus());
   announce([N("Round finished. Total score {score}."), { score: app.state!.score.total }], true);
   // Ranked rounds (Daily, Journey) signed in: post the total to the high-score board, show the rank, then the top 10.
   if ((app.mode === "daily" || app.mode === "journey") && platform.signedIn()) {
@@ -321,17 +333,41 @@ export function giveHint(): void {
   const legal = Rules.legalActions(app.state); // hints use the same rules API
   if (!legal.length) return;
   const action = legal[Math.floor(Math.random() * legal.length)]!;
+  const sequence = ++hintSequence;
+  const first = action.cells[0]!;
   audio.play("hint");
-  render.updateSelection(action.cells, "pending");
-  announce([N("Hint: the word {word} starts at row {r}, column {c}."), { word: action.word, r: action.cells[0]![0] + 1, c: action.cells[0]![1] + 1 }]);
-  after(2.5, () => { if (!app.selection.length) render.updateSelection([], "none"); });
+  if (legal.length > 1) {
+    render.updateSelection([first], "pending");
+    announce([N("First-letter hint: row {r}, column {c}."), { r: first[0] + 1, c: first[1] + 1 }]);
+  } else {
+    announce([N("Last word: follow the highlighted line.")]);
+    if (preferences().reducedMotion) {
+      render.updateSelection(action.cells, "pending");
+    } else {
+      render.updateSelection([first], "pending");
+      // The frame drains its timers newest-first. Queue the longest step first
+      // so a slow frame still finishes on the most complete trail it reached.
+      for (let length = action.cells.length; length >= 2; length--) {
+        after((length - 1) * 0.12, () => {
+          if (hintSequence === sequence && !app.selection.length && active()) {
+            render.updateSelection(action.cells.slice(0, length), "pending");
+          }
+        });
+      }
+    }
+  }
+  after(2.5, () => {
+    if (hintSequence !== sequence) return;
+    hintSequence++;
+    if (!app.selection.length) render.updateSelection([], "none");
+  });
 }
 export function resetCamera(): void { render.resetCamera(); announce([N("Camera reset.")]); }
 
 // ------------------------------------------------------------------ the clock (folded into the command log in 5 s chunks)
 function flushTick(force: boolean): void {
   if (!app.state || app.state.status !== "active") return;
-  if (app.pendingMs >= (force ? 100 : 5000)) {
+  if (app.pendingMs >= (force ? 1 : 5000)) {
     issueCommand({ type: "tick", ms: Math.round(app.pendingMs) });
     app.pendingMs = 0;
   }
@@ -341,6 +377,15 @@ export function clockMs(): number { return app.state ? app.state.elapsedMs + app
 // ------------------------------------------------------------------ menus (src/main.js ui.on handlers)
 const RANKED_LABEL = (): Msg => [platform.signedIn() ? N("Yes — posted to the leaderboard") : N("Yes — personal best kept on this device")];
 const JOURNEY_DESC: Msg = [N("Find every themed word on the board.")];
+/** The first board of a new place greets the player there. */
+function journeyDesc(lv: Def): Msg {
+  const i = Content.JOURNEY.indexOf(lv);
+  if (i > 0 && i % Content.PLACE_LEVELS === 0) {
+    const name = Content.PLACES[Math.floor(i / Content.PLACE_LEVELS)]!.name;
+    return [N("You arrive at {place}. Find every themed word on the board."), { place: () => T(name) }];
+  }
+  return JOURNEY_DESC;
+}
 const journeyLabel = (lv: Def): Msg => [N("Journey — Level {n}"), { n: Content.JOURNEY.indexOf(lv) + 1 }];
 function setup(def: ModeDef, mode: NonNullable<typeof app.mode>, ranked: boolean): void {
   app.pendingDef = def;
@@ -355,7 +400,7 @@ export function play(): void {
   const progress = Sess.loadJourneyProgress();
   const idx = Content.JOURNEY.findIndex((lv) => !progress.completed.includes(lv.id));
   const lv = Content.JOURNEY[idx === -1 ? Content.JOURNEY.length - 1 : idx]!;
-  setup({ ...lv, label: journeyLabel(lv), desc: JOURNEY_DESC }, "journey", true);
+  setup({ ...lv, label: journeyLabel(lv), desc: journeyDesc(lv) }, "journey", true);
 }
 export function daily(): void {
   const day = Util.utcDay(platform.nowMs()).slice(0, 10);
@@ -366,13 +411,17 @@ export function openJourney(): void {
   if (phase() === "title") app.sess.transition("mode-select", "choose-journey");
   show("journey", "level-1");
 }
-export function pickLevel(lv: Def): void { setup({ ...lv, label: journeyLabel(lv), desc: JOURNEY_DESC }, "journey", true); }
+export function pickLevel(lv: Def): void { setup({ ...lv, label: journeyLabel(lv), desc: journeyDesc(lv) }, "journey", true); }
 export function openPractice(): void {
   if (phase() === "title") app.sess.transition("mode-select", "choose-practice");
   show("practice", "btn-practice-easy");
 }
+/** Pin practice to a subject; choosing the pinned one again goes back to a random subject. */
+export function pickPracticeSubject(subject: string): void {
+  app.practiceSubject = app.practiceSubject === subject ? null : subject;
+}
 export function pickPractice(diff: string): void {
-  const def = Content.practiceDefinition(diff, Math.floor(Math.random() * 0x7fffffff));
+  const def = Content.practiceDefinition(diff, Math.floor(Math.random() * 0x7fffffff), app.practiceSubject);
   setup({ ...def, label: [N("Practice — {difficulty}"), { difficulty: () => T(Content.PRACTICE[diff]!.label) }], desc: [N("Unranked practice board.")] }, "practice", false);
 }
 export function openChallenges(): void {
@@ -388,6 +437,17 @@ export function modeStart(): void { if (app.pendingDef && app.pendingMode) start
 /** The setup screens' Back: the title (the old back-title handler). */
 export function menuBack(): void {
   audio.play("uiBack");
+  show("title", "btn-play");
+}
+/** A won Journey board puts focus on Next Level so Enter keeps the run going. */
+function resultsFocus(): string { return app.mode === "journey" && app.state?.status === "complete" ? "btn-next" : "btn-retry"; }
+export function openBook(): void {
+  app.under = app.screen === "game" ? "results" : "title";
+  show("book", "btn-book-close");
+}
+export function closeBook(): void {
+  audio.play("uiBack");
+  if (app.under === "results" && app.state && app.results) { show("game"); setOverlay("results", resultsFocus()); return; }
   show("title", "btn-play");
 }
 export function openPage(page: "help" | "settings"): void {
@@ -414,13 +474,13 @@ export function next(): void {
     const idx = Content.JOURNEY.findIndex((l) => l.id === app.def!.id);
     const lv = Content.JOURNEY[Math.min(idx + 1, Content.JOURNEY.length - 1)]!;
     app.sess.transition("preparing", "next-level");
-    startRound({ ...lv, label: journeyLabel(lv), desc: JOURNEY_DESC }, "journey");
+    startRound({ ...lv, label: journeyLabel(lv), desc: journeyDesc(lv) }, "journey");
   } else {
     app.sess.transition("preparing", "play-again");
     let def = app.def!;
     if (app.mode === "practice") {
       const diff = def.id.replace("practice-", "");
-      def = { ...Content.practiceDefinition(diff, Math.floor(Math.random() * 0x7fffffff)), label: def.label, desc: def.desc };
+      def = { ...Content.practiceDefinition(diff, Math.floor(Math.random() * 0x7fffffff), app.practiceSubject), label: def.label, desc: def.desc };
     }
     startRound(def, app.mode!);
   }
@@ -465,6 +525,10 @@ onAction((e) => {
   if (ui.capturingKeys()) return;
   if (app.screen === "help" || app.screen === "settings") {
     if (e.action === "back" && fresh) closePage();
+    return;
+  }
+  if (app.screen === "book") {
+    if (e.action === "back" && fresh) closeBook();
     return;
   }
   if (app.screen !== "game") return;
