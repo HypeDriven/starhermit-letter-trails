@@ -15,7 +15,7 @@ a themed word off the board, and clear every word before the desk clock runs lon
 | Genre | Single-player word search / observation puzzle |
 | Players | 1 |
 | Session length | 1–5 minutes per board; ~8 minutes for a daily plus a journey level |
-| Platforms | StarHermit engine 1.62.0 script game (host API 1.62, `engine.minor=62`): natively in the StarHermit client and in browsers through the engine's web runtime (desktop and mobile, portrait and landscape) |
+| Platforms | StarHermit engine 1.71.0 script game (host API 1.70, `engine.minor=70`): natively in the StarHermit client and in browsers through the engine's web runtime (desktop and mobile, portrait and landscape) |
 | Rendering | `starhermit:scene` (three.js r185 model) — a 3D desk with box tiles, one directional key light, a baked letter atlas; all menus and the HUD are `starhermit:ui`, built every frame over the scene |
 | Persistence | The engine save (`starhermit:storage` `saves`): one document holding the `lt:*` keys (settings, journey progress, the trail book, best scores, daily streak, achievements, guest id), on the device and, signed in, in the cloud slot |
 | Network | Optional. Platform calls only when signed in (save sync, score posting, leaderboard, invite link) plus the platform clock |
@@ -24,7 +24,7 @@ a themed word off the board, and clear every word before the desk clock runs lon
 
 | Path | Owns |
 |---|---|
-| `starhermit.txt` | Manifest: entry `native/main.ts`, engine 1.62.0 / minor 62, capabilities `platform,storage,clipboard`, `control.*` and `engine.gamepad.*` defaults per action |
+| `starhermit.txt` | Manifest: entry `native/main.ts`, engine 1.71.0 / minor 70, capabilities `platform,storage,clipboard`, `control.*` and `engine.gamepad.*` defaults per action |
 | `native/main.ts` | Entry: app state, round lifecycle (setup → tutorial → active ⇄ paused → results), selection from keys, pointer and touch drags, hints, the fixed-step clock, results, achievements, ranked posting, lifecycle (a hidden window pauses) |
 | `native/screens.ts` | Every screen, the wide-layout rails, the compact tray and drawers, the announcement line and toast (`starhermit:ui`) |
 | `native/render.ts` | The board on `starhermit:scene`: desk, paper, tiles with per-letter UVs into the atlas, pencils, selection ribbon, motes, sparkles, lights, camera framing, picking, the post chain per graphics tier |
@@ -481,7 +481,7 @@ puzzle, so every locale plays the same English boards with translated theme name
 
 `starhermit.txt` declares `name`, `description`, `owner`, `server=score-script.js`, `cover=cover.jpg`,
 `launch=index.html` (the engine's web loader), `engine.entry=native/main.ts`,
-`engine.version=1.62.0`, `engine.minor=62`, `engine.capabilities=platform,storage,clipboard`, and the
+`engine.version=1.71.0`, `engine.minor=70`, `engine.capabilities=platform,storage,clipboard`, and the
 `control.*` / `engine.gamepad.*` defaults of §6.
 
 * **Player** — signed in, the title shows "Playing as <display name> · <sync status>"; a guest sees
@@ -618,9 +618,9 @@ The string tables include complete regional variants for `fr-BE`, `de-BE`, `en-S
 
 <!-- regional-localization:end -->
 
-## Engine 1.62.0
+## Engine 1.71.0
 
-Browser play uses the StarHermit 1.62.0 web runtime on WebGPU, or WebGL 2 where WebGPU is missing. Automatic ray-traced shadows are enabled on supported Vulkan devices, with mapped-shadow fallbacks elsewhere. Packaging creates block-compressed runtime textures and compressed glTF copies, retaining original image fallbacks.
+Browser play uses the StarHermit 1.71.0 web runtime on WebGPU, or WebGL 2 where WebGPU is missing. Automatic ray-traced shadows are enabled on supported Vulkan devices, with mapped-shadow fallbacks elsewhere. Packaging creates block-compressed runtime textures and compressed glTF copies, retaining original image fallbacks.
 
 The help screen replays through retained native UI while its contents, options, layout and key bindings are unchanged.
 
@@ -630,4 +630,4 @@ Higher graphics tiers use native per-object motion blur for moving pieces and ef
 
 On engine 1.53.0 and later, browser play through WebGL 2 compiles a frame's shader programs together and holds that frame until they are linked, blends skinned meshes in one pass, reuses the window pass's depth, and uses a hardware WebGL 2 context when WebGPU's adapter is software.
 
-Auto and Custom graphics use the runtime's performance recommendations and frame pacing. The desk and tile materials do not receive projected decals, allowing eligible 1.62 frames to read the main scene depth.
+Auto and Custom graphics use the runtime's performance recommendations and frame pacing. The desk and tile materials do not receive projected decals, allowing eligible 1.70 frames to read the main scene depth.
