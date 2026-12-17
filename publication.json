@@ -12,7 +12,7 @@
     "metadataSource": "starhermit.txt",
     "createdAt": "2026-09-01T07:01:03.087254+00:00",
     "coverArtSource": "manifest",
-    "coverArtUpdatedAt": "2026-12-16T17:47:20.650534+00:00",
+    "coverArtUpdatedAt": "2026-12-17T14:57:29.666533+00:00",
     "submittedByUserId": "2712e04e-461b-4d23-81ae-e40b429128a8",
     "submittedByUsername": "starhermit",
     "hosting": {
@@ -22,9 +22,9 @@
       "pinnedCommitSha": null,
       "deployedCommitSha": null,
       "deployError": null,
-      "deployedAt": "2026-12-16T17:47:19.350485+00:00",
+      "deployedAt": "2026-12-17T14:57:29.647938+00:00",
       "externalLaunchUrl": null,
-      "engineVersion": "1.62.0",
+      "engineVersion": "1.71.0",
       "deployWarning": null
     },
     "description": "Trace straight lines through a letter grid to find and clear themed hidden words.",
@@ -36,10 +36,10 @@
     "links": [],
     "isDisabled": false
   },
-  "publishedAt": "2026-12-16T17:47:20.789Z",
-  "sourceCommit": "ff5b0ee856bd52f20dd033f6456a66c19e92bc38",
-  "bytesReceived": 18009392,
-  "archiveSha256": "f3c99da1430998e6446e7302fe2d0aace82fb7a8b59c15d5b888b09eef5ce6ee",
+  "publishedAt": "2026-12-17T14:57:29.796Z",
+  "sourceCommit": "793a1b903dfd71b1f5b7b768dcd643eac206b1f3",
+  "bytesReceived": 18009665,
+  "archiveSha256": "c3c95772613eaaa35ad05c4ae07fecba4e6563e325bf96693eac05e01af23e2a",
   "indexSha256": "160a4df0897289c3cb2411d00bdbbb6bb972b1c1375b7892f62a3371fa9d9cba",
   "result": {
     "staged": false,
@@ -48,10 +48,10 @@
     "clientPublished": true,
     "serverImageLoaded": false,
     "imageDigest": null,
-    "bytesReceived": 18009392,
+    "bytesReceived": 18009665,
     "mode": "replace",
     "filesRemoved": 0,
-    "engineVersion": "1.62.0",
+    "engineVersion": "1.71.0",
     "deployWarning": null
   },
   "liveVerification": {
